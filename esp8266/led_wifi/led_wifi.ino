@@ -30,9 +30,13 @@ int request(const char *method, const String &path, const String &body, String &
   if (!http.begin(tls, String(SUPABASE_URL) + path)) { out = "begin failed"; return -1; }
   http.addHeader("apikey", SUPABASE_KEY);
   http.addHeader("Content-Type", "application/json");
+  unsigned long t = millis();
   int code = http.sendRequest(method, body);
-  out = code > 0 ? http.getString() : http.errorToString(code);
+  if (code == 204) out = "";                 // ไม่มี body: ห้าม getString() ไม่งั้นรอจน timeout 5 วินาที
+  else out = code > 0 ? http.getString() : http.errorToString(code);
   http.end();
+  t = millis() - t;
+  if (t > 700) Serial.printf("slow %s %lums\n", method, t);   // ช้าผิดปกติ (เช่น ต้อง handshake TLS ใหม่)
   return code;
 }
 

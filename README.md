@@ -26,16 +26,26 @@ Supabase: led_state ◀──rpc/device_report── ESP32 ──▶ LED
 | `supabase/migrations/*.sql` | ตาราง `led_commands`, `led_state`, ฟังก์ชัน `device_report`, RLS, Realtime |
 | `arduino/led_control/` | เวอร์ชันแรก: Arduino Uno ผ่าน USB (Web Serial) |
 
-## ตั้งค่าและอัปโหลดลง ESP32
+## ตั้งค่าและอัปโหลดลงบอร์ด
 
-1. คัดลอก `esp32/led_wifi/secrets.example.h` เป็น `secrets.h` แล้วใส่ชื่อ WiFi รหัส และ publishable key (ESP32 ใช้ได้เฉพาะ WiFi 2.4 GHz)
+ใช้ได้ทั้ง ESP8266 (NodeMCU, ทดสอบแล้ว) และ ESP32 หน้าเว็บกับ Supabase ใช้ร่วมกัน
+
+1. คัดลอก `secrets.example.h` เป็น `secrets.h` ในโฟลเดอร์ของบอร์ด แล้วใส่ชื่อ WiFi รหัส และ publishable key (ใช้ได้เฉพาะ WiFi 2.4 GHz)
 2. คอมไพล์และอัปโหลด
 
 ```powershell
+# ESP8266 NodeMCU (LED บนโมดูล GPIO2/D4) — ใช้ CPU 160 MHz ให้ TLS เร็วขึ้น
+arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2:xtal=160 esp8266/led_wifi
+arduino-cli upload  -p COM9 --fqbn esp8266:esp8266:nodemcuv2:xtal=160 esp8266/led_wifi
+
+# ESP32 DevKit (LED GPIO2)
 arduino-cli compile --fqbn esp32:esp32:esp32 esp32/led_wifi
 arduino-cli upload  -p COM7 --fqbn esp32:esp32:esp32 esp32/led_wifi
-arduino-cli monitor -p COM7 -c baudrate=115200     # ดู log
+
+arduino-cli monitor -p COM9 -c baudrate=115200     # ดู log
 ```
+
+ผลทดสอบ ESP8266 บน WiFi วิทยาลัย: กดจากเว็บแล้วไฟเปลี่ยนภายใน 0.2–1.1 วินาที
 
 ระหว่างต่อ WiFi ไฟจะกะพริบ เมื่อต่อสำเร็จหน้าเว็บจะขึ้น "ESP32: ออนไลน์"
 

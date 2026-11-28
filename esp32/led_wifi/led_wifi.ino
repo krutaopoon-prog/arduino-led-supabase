@@ -27,7 +27,8 @@ int request(const char *method, const String &path, const String &body, String &
   http.addHeader("apikey", SUPABASE_KEY);
   http.addHeader("Content-Type", "application/json");
   int code = http.sendRequest(method, body);
-  out = code > 0 ? http.getString() : http.errorToString(code);
+  if (code == 204) out = "";                 // ไม่มี body: ห้าม getString() ไม่งั้นรอจน timeout
+  else out = code > 0 ? http.getString() : http.errorToString(code);
   http.end();
   return code;
 }
