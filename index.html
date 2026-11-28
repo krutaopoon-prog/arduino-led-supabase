@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ควบคุม LED Arduino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #e2e5ea;
+    --accent: #e8a317; --on: #ffb81c; --on-glow: rgba(255, 184, 28, .55); --off: #c7ccd4;
+    --ok: #1f9d55; --warn: #c27c0e; --bad: #c43d3d; --btn: #1b1f24; --btn-ink: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101317; --card: #181c22; --ink: #e8ebef; --muted: #98a1ad; --line: #2a3039;
+      --off: #3a414b; --btn: #e8ebef; --btn-ink: #101317;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "IBM Plex Sans Thai", system-ui, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h2 { font-size: 1rem; margin: 0 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 8px 0 4px; }
+  .bulb { width: 132px; height: 132px; border-radius: 50%; background: var(--off); transition: background .25s, box-shadow .25s; position: relative; }
+  .bulb::after { content: ""; position: absolute; inset: 22% 52% 52% 22%; border-radius: 50%; background: rgba(255,255,255,.35); }
+  .bulb.on { background: var(--on); box-shadow: 0 0 40px 10px var(--on-glow); }
+  .state { font-size: 1.25rem; font-weight: 700; }
+  .meta { color: var(--muted); font-size: .85rem; text-align: center; min-height: 1.3em; }
+  .btns { display: flex; gap: 10px; width: 100%; }
+  button { font: inherit; font-weight: 600; border-radius: 10px; border: 1px solid var(--line); padding: 12px 16px; cursor: pointer; background: var(--card); color: var(--ink); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .btns button { flex: 1; font-size: 1.05rem; }
+  button.primary { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .hint { color: var(--muted); font-size: .88rem; margin: 8px 0 12px; }
+  pre.serial { font: 13px/1.5 "IBM Plex Mono", ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; height: 150px; overflow: auto; margin: 12px 0 0; white-space: pre-wrap; }
+
+  .log { margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: .82rem; }
+  td.num { font-family: "IBM Plex Mono", monospace; color: var(--muted); }
+  .tag { font-weight: 600; } .tag.on { color: var(--warn); } .tag.off { color: var(--muted); }
+  .tablewrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ควบคุม LED บน Arduino Uno</h1>
+  <p class="sub">GitHub Pages + Supabase (บันทึกคำสั่งและสถานะแบบ Realtime) + Web Serial (USB)</p>
+
+  <div class="chips">
+    <span class="chip"><span class="dot" id="dotDb"></span><span id="txtDb">Supabase: กำลังเชื่อมต่อ…</span></span>
+    <span class="chip"><span class="dot" id="dotBridge"></span><span id="txtBridge">บอร์ด: ยังไม่มีเครื่องที่เชื่อมต่อ</span></span>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>สถานะ LED</h2>
+      <div class="stage">
+        <div class="bulb" id="bulb" aria-hidden="true"></div>
+        <div class="state" id="stateText">—</div>
+        <div class="meta" id="stateMeta"></div>
+        <div class="btns">
+          <button class="primary" id="btnOn">เปิด</button>
+          <button id="btnOff">ปิด</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>เชื่อมต่อบอร์ด (เครื่องที่เสียบสาย USB)</h2>
+      <p class="hint" id="serialHint">กดปุ่มด้านล่างบนคอมที่เสียบ Arduino แล้วเลือกพอร์ต “Arduino Uno” เครื่องนี้จะเป็นตัวกลางรับคำสั่งจาก Supabase ไปสั่งบอร์ด เครื่องอื่นหรือมือถือจึงกดเปิดปิดจากหน้านี้ได้ (ใช้ Chrome หรือ Edge)</p>
+      <button id="btnSerial">เชื่อมต่อ Arduino ผ่าน USB</button>
+      <pre class="serial" id="serialLog" aria-live="polite"></pre>
+    </section>
+  </div>
+
+  <section class="card log">
+    <h2>บันทึกคำสั่งล่าสุด (จาก Supabase)</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>เวลา</th><th>คำสั่ง</th><th>มาจาก</th></tr></thead>
+        <tbody id="logBody"><tr><td colspan="4" class="hint">กำลังโหลด…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://rpsmydgkgrqdlshtixdz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_2HTIK7XvGivmDrOx6yJG8A_2ZDQCtKP"; // publishable key (เปิดเผยได้ ใช้คู่กับ RLS)
+
+const $ = (id) => document.getElementById(id);
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let clientId = "web-" + Math.random().toString(36).slice(2, 8);
+try {
+  const saved = localStorage.getItem("led_client_id");
+  if (saved) clientId = saved; else localStorage.setItem("led_client_id", clientId);
+} catch (e) {}
+
+let port = null, writer = null, isBridge = false;
+let lastCommandId = null;
+const handled = new Set();   // id คำสั่งที่ส่งเข้าบอร์ดแล้ว
+const logRows = [];
+
+// ---------- UI ----------
+const fmt = (t) => new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "medium" });
+
+function setChip(dot, txt, cls, text) { $(dot).className = "dot " + cls; $(txt).textContent = text; }
+
+function showState(row) {
+  if (!row) return;
+  $("bulb").classList.toggle("on", row.is_on);
+  $("stateText").textContent = row.is_on ? "LED เปิดอยู่" : "LED ปิดอยู่";
+  $("stateMeta").textContent = "อัปเดตล่าสุด " + fmt(row.updated_at);
+}
+
+function renderLog() {
+  const body = $("logBody");
+  if (!logRows.length) { body.innerHTML = '<tr><td colspan="4" class="hint">ยังไม่มีคำสั่ง</td></tr>'; return; }
+  body.innerHTML = "";
+  for (const r of logRows.slice(0, 20)) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="num"></td><td></td><td><span class="tag ${r.state ? "on" : "off"}"></span></td><td></td>`;
+    tr.children[0].textContent = r.id;
+    tr.children[1].textContent = fmt(r.created_at);
+    tr.children[2].firstChild.textContent = r.state ? "เปิด" : "ปิด";
+    tr.children[3].textContent = `${r.source} · ${r.client_id || "-"}`;
+    body.appendChild(tr);
+  }
+}
+
+function addLog(row) {
+  if (logRows.some((r) => r.id === row.id)) return;
+  logRows.unshift(row);
+  logRows.sort((a, b) => b.id - a.id);
+  renderLog();
+}
+
+function serialLog(line) {
+  const el = $("serialLog");
+  el.textContent += `[${new Date().toLocaleTimeString("th-TH")}] ${line}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---------- ส่งคำสั่ง ----------
+async function sendCommand(state) {
+  $("btnOn").disabled = $("btnOff").disabled = true;
+  const { data, error } = await db.from("led_commands")
+    .insert({ state, source: isBridge ? "web-usb" : "web-remote", client_id: clientId })
+    .select().single();
+  $("btnOn").disabled = $("btnOff").disabled = false;
+
+  if (error) {
+    serialLog("บันทึกลง Supabase ไม่สำเร็จ: " + error.message);
+    if (isBridge) writeSerial(state ? "1" : "0");   // ยังสั่งบอร์ดตรงได้
+    return;
+  }
+  addLog(data);
+  if (isBridge) runOnBoard(data);   // เครื่องนี้ต่อบอร์ดอยู่ สั่งทันทีไม่ต้องรอ Realtime
+}
+
+function runOnBoard(cmd) {
+  if (handled.has(cmd.id)) return;
+  handled.add(cmd.id);
+  lastCommandId = cmd.id;
+  writeSerial(cmd.state ? "1" : "0");
+}
+
+// ---------- Web Serial ----------
+async function writeSerial(text) {
+  if (!writer) return;
+  await writer.write(new TextEncoder().encode(text + "\n"));
+  serialLog("> " + text);
+}
+
+async function onBoardLine(line) {
+  serialLog("< " + line);
+  if (line !== "LED:ON" && line !== "LED:OFF") return;
+  const row = { id: 1, is_on: line === "LED:ON", updated_at: new Date().toISOString(), last_command_id: lastCommandId };
+  showState(row);
+  const { error } = await db.from("led_state").update(row).eq("id", 1);
+  if (error) serialLog("อัปเดตสถานะใน Supabase ไม่สำเร็จ: " + error.message);
+}
+
+async function readLoop() {
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(() => {});
+  const reader = decoder.readable.getReader();
+  let buf = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line) onBoardLine(line);
+      }
+    }
+  } catch (e) {
+    serialLog("การเชื่อมต่อหลุด: " + e.message);
+  }
+  setBridge(false);
+}
+
+async function connectSerial() {
+  try {
+    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x2341 }, { usbVendorId: 0x2a03 }, { usbVendorId: 0x1a86 }] });
+    await port.open({ baudRate: 9600 });
+    writer = port.writable.getWriter();
+    setBridge(true);
+    serialLog("เชื่อมต่อแล้ว (บอร์ดจะรีเซ็ตประมาณ 2 วินาที)");
+    readLoop();
+  } catch (e) {
+    if (e.name !== "NotFoundError") serialLog("เชื่อมต่อไม่สำเร็จ: " + e.message);
+  }
+}
+
+function setBridge(on) {
+  isBridge = on;
+  if (!on) { writer = null; port = null; }
+  $("btnSerial").textContent = on ? "เชื่อมต่อบอร์ดอยู่ (เครื่องนี้)" : "เชื่อมต่อ Arduino ผ่าน USB";
+  $("btnSerial").disabled = on;
+  trackPresence();
+}
+
+navigator.serial?.addEventListener("disconnect", () => { serialLog("ถอดสาย USB แล้ว"); setBridge(false); });
+
+// ---------- Supabase Realtime ----------
+const channel = db.channel("led-room", { config: { presence: { key: clientId } } });
+
+channel
+  .on("postgres_changes", { event: "INSERT", schema: "public", table: "led_commands" }, ({ new: row }) => {
+    addLog(row);
+    if (isBridge) runOnBoard(row);
+  })
+  .on("postgres_changes", { event: "UPDATE", schema: "public", table: "led_state" }, ({ new: row }) => showState(row))
+  .on("system", {}, (p) => {
+    if (p.extension === "postgres_changes" && p.status === "ok") setChip("dotDb", "txtDb", "ok", "Supabase: พร้อม (Realtime)");
+  })
+  .on("presence", { event: "sync" }, () => {
+    const all = Object.values(channel.presenceState()).flat();
+    const bridges = all.filter((p) => p.role === "bridge").length;
+    if (bridges) setChip("dotBridge", "txtBridge", "ok", `บอร์ด: ออนไลน์ (${bridges} เครื่องต่อ USB) · เปิดหน้านี้อยู่ ${all.length} เครื่อง`);
+    else setChip("dotBridge", "txtBridge", "warn", `บอร์ด: ยังไม่มีเครื่องที่ต่อ USB · เปิดหน้านี้อยู่ ${all.length} เครื่อง`);
+  })
+  .subscribe((status) => {
+    if (status === "SUBSCRIBED") { setChip("dotDb", "txtDb", "warn", "Supabase: กำลังเตรียม Realtime…"); trackPresence(); }
+    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setChip("dotDb", "txtDb", "bad", "Supabase: Realtime เชื่อมต่อไม่ได้");
+    else if (status === "CLOSED") setChip("dotDb", "txtDb", "warn", "Supabase: ปิดการเชื่อมต่อ");
+  });
+
+function trackPresence() {
+  channel.track({ role: isBridge ? "bridge" : "viewer", at: Date.now() }).catch(() => {});
+}
+
+async function loadInitial() {
+  const [{ data: st, error: e1 }, { data: logs, error: e2 }] = await Promise.all([
+    db.from("led_state").select("*").eq("id", 1).single(),
+    db.from("led_commands").select("*").order("id", { ascending: false }).limit(20),
+  ]);
+  if (e1 || e2) { setChip("dotDb", "txtDb", "bad", "Supabase: อ่านข้อมูลไม่ได้ " + (e1 || e2).message); return; }
+  showState(st);
+  logRows.push(...logs);
+  renderLog();
+}
+
+// ---------- เริ่มต้น ----------
+$("btnOn").onclick = () => sendCommand(true);
+$("btnOff").onclick = () => sendCommand(false);
+if ("serial" in navigator) {
+  $("btnSerial").onclick = connectSerial;
+} else {
+  $("btnSerial").disabled = true;
+  $("serialHint").textContent = "เบราว์เซอร์นี้ไม่รองรับ Web Serial แต่ยังกดเปิดปิดได้ ถ้ามีคอมเครื่องอื่นเปิดหน้านี้ใน Chrome/Edge และต่อบอร์ดไว้";
+}
+loadInitial();
+</script>
+</body>
+</html>
