@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ควบคุม LED ESP32</title>
+<title>ควบคุม LED ผ่าน WiFi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -66,12 +66,12 @@
 </head>
 <body>
 <main>
-  <h1>ควบคุม LED บน ESP32 ผ่าน WiFi</h1>
-  <p class="sub">GitHub Pages ⇄ Supabase ⇄ ESP32 (สั่งจากที่ไหนก็ได้ ไม่ต้องต่อสาย USB)</p>
+  <h1>ควบคุม LED บน ESP8266 / ESP32 ผ่าน WiFi</h1>
+  <p class="sub">GitHub Pages ⇄ Supabase ⇄ บอร์ด (สั่งจากที่ไหนก็ได้ ไม่ต้องต่อสาย USB)</p>
 
   <div class="chips">
     <span class="chip"><span class="dot" id="dotDb"></span><span id="txtDb">Supabase: กำลังเชื่อมต่อ…</span></span>
-    <span class="chip"><span class="dot" id="dotDev"></span><span id="txtDev">ESP32: กำลังตรวจสอบ…</span></span>
+    <span class="chip"><span class="dot" id="dotDev"></span><span id="txtDev">บอร์ด: กำลังตรวจสอบ…</span></span>
   </div>
 
   <div class="grid">
@@ -89,7 +89,7 @@
     </section>
 
     <section class="card">
-      <h2>อุปกรณ์ ESP32</h2>
+      <h2>อุปกรณ์ (บอร์ด)</h2>
       <div class="device-head"><span class="dot" id="dotDev2"></span><span id="devStatus">—</span></div>
       <dl class="kv">
         <dt>IP ในวง WiFi</dt><dd id="devIp">—</dd>
@@ -97,7 +97,7 @@
         <dt>ติดต่อล่าสุด</dt><dd id="devSeen">—</dd>
         <dt>คำสั่งล่าสุดที่ทำ</dt><dd id="devCmd">—</dd>
       </dl>
-      <p class="hint">ESP32 ส่งสัญญาณมาทุก 10 วินาที ถ้าเงียบเกิน 30 วินาทีจะแสดงว่าออฟไลน์ (บอร์ดไม่มีไฟ หรือหลุด WiFi)</p>
+      <p class="hint">บอร์ดส่งสัญญาณมาทุก 10 วินาที ถ้าเงียบเกิน 30 วินาทีจะแสดงว่าออฟไลน์ (บอร์ดไม่มีไฟ หรือหลุด WiFi)</p>
     </section>
   </div>
 
@@ -153,7 +153,7 @@ function renderDevice() {
   const cls = online ? "ok" : state?.device_seen_at ? "bad" : "warn";
   const label = online ? "ออนไลน์" : state?.device_seen_at ? "ออฟไลน์" : "ยังไม่เคยเชื่อมต่อ";
   setDot("dotDev", cls); setDot("dotDev2", cls);
-  $("txtDev").textContent = "ESP32: " + label;
+  $("txtDev").textContent = "บอร์ด: " + label;
   $("devStatus").textContent = label;
   $("devIp").textContent = state?.device_ip || "—";
   $("devRssi").textContent = rssiText(state?.device_rssi);
