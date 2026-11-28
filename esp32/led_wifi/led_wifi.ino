@@ -64,15 +64,29 @@ void setLed(bool on) {
   Serial.println(on ? "LED:ON" : "LED:OFF");
 }
 
+void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+    Serial.printf("\nWiFi disconnected, reason=%d\n", info.wifi_sta_disconnected.reason);
+}
+
 void connectWiFi() {
   Serial.printf("connecting WiFi \"%s\"", WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);          // เครือข่ายที่มีหลาย AP ชื่อเดียวกัน:
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);      // สแกนทุกช่องแล้วเลือก AP ที่สัญญาณแรงสุด
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  unsigned long t0 = millis();
   while (WiFi.status() != WL_CONNECTED) {
     digitalWrite(LED_PIN, !digitalRead(LED_PIN));      // กะพริบระหว่างต่อ WiFi
     delay(250);
-    Serial.print(".");
+    if (millis() % 1000 < 250) Serial.printf(" [%lus st=%d]", millis() / 1000, WiFi.status());
+    if (millis() - t0 > 20000) {                       // ต่อไม่ได้ใน 20 วินาที ลองใหม่
+      Serial.printf("\nstatus=%d, retry\n", WiFi.status());
+      WiFi.disconnect();
+      WiFi.begin(WIFI_SSID, WIFI_PASS);
+      t0 = millis();
+    }
   }
   digitalWrite(LED_PIN, ledOn ? HIGH : LOW);
   Serial.printf("\nWiFi OK  IP=%s  RSSI=%d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
@@ -82,6 +96,9 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
+  delay(500);
+  Serial.println("\nboot");
+  WiFi.onEvent(onWiFiEvent);
   connectWiFi();
 
   tls.setInsecure();        // เดโม: ไม่ตรวจใบรับรอง TLS (ข้อมูลยังเข้ารหัสอยู่)
